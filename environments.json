@@ -1,0 +1,18 @@
+{
+  "alpha": {
+    "apiBaseUrl": "https://api.alpha.gameball.app",
+    "widgetScriptUrl": "https://assets.gameball.co/alpha/widget/js/gameball-init.min.js"
+  },
+  "staging": {
+    "apiBaseUrl": "https://api.stg.gameball.co",
+    "widgetScriptUrl": "https://assets.gameball.co/stg/widget/js/gameball-init.min.js"
+  },
+  "pirates": {
+    "apiBaseUrl": "https://api.pirates.gameball.app",
+    "widgetScriptUrl": "https://assets.gameball.co/pirates/widget/js/gameball-init.min.js"
+  },
+  "sigma": {
+    "apiBaseUrl": "https://api.sigma.gameball.app",
+    "widgetScriptUrl": "https://assets.gameball.co/sigma/widget/js/gameball-init.min.js"
+  }
+}

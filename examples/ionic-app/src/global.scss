@@ -1,0 +1,51 @@
+/*
+ * App Global CSS
+ * ----------------------------------------------------------------------------
+ * Put style rules here that you want to apply globally. These styles are for
+ * the entire app and not just one component. Additionally, this file can be
+ * used as an entry point to import other CSS/Sass files to be included in the
+ * output CSS.
+ * For more information on global stylesheets, visit the documentation:
+ * https://ionicframework.com/docs/layout/global-stylesheets
+ */
+
+/* Core CSS required for Ionic components to work properly */
+@import "@ionic/angular/css/core.css";
+
+/* Basic CSS for apps built with Ionic */
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/display.css";
+
+/* Optional CSS utils that can be commented out */
+@import "@ionic/angular/css/padding.css";
+@import "@ionic/angular/css/float-elements.css";
+@import "@ionic/angular/css/text-alignment.css";
+@import "@ionic/angular/css/text-transformation.css";
+@import "@ionic/angular/css/flex-utils.css";
+
+/**
+ * Ionic Dark Mode
+ * -----------------------------------------------------
+ * For more info, please see:
+ * https://ionicframework.com/docs/theming/dark-mode
+ */
+
+/* @import "@ionic/angular/css/palettes/dark.always.css"; */
+/* @import "@ionic/angular/css/palettes/dark.class.css"; */
+@import '@ionic/angular/css/palettes/dark.system.css';
+
+/* QA driver panel — the same rules as examples/vanilla-site/qa-panel.css. */
+.shop-header, .shop, .qa { padding: 16px 20px; }
+.shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.product { background: #fff; border: 1px solid #e3e1da; border-radius: 12px; padding: 16px; }
+.qa { border-top: 2px dashed #bbb; background: #fff; }
+.qa-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.qa label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.qa input, .qa select { font: inherit; padding: 4px 6px; width: 8em; }
+.qa input[data-qa="qa-customer"] { width: 12em; }
+.qa button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #5a3fe0; background: #5a3fe0; color: #fff; cursor: pointer; }
+.qa-chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #ece8ff; color: #5a3fe0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-log, .qa-cache { background: #13161c; color: #d7dbe3; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 12px; border-radius: 8px; max-height: 40vh; overflow: auto; white-space: pre-wrap; }
+

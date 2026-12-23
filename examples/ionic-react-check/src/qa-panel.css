@@ -1,0 +1,12 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1b1f27; background: #f7f7f5; }
+.shop-header, .shop, .qa { padding: 16px 20px; }
+.shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.product { background: #fff; border: 1px solid #e3e1da; border-radius: 12px; padding: 16px; }
+.qa { border-top: 2px dashed #bbb; background: #fff; }
+.qa-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.qa label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.qa input, .qa select { font: inherit; padding: 4px 6px; width: 8em; }
+.qa input[data-qa="qa-customer"] { width: 12em; }
+.qa button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #5a3fe0; background: #5a3fe0; color: #fff; cursor: pointer; }
+.qa-chip { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #ece8ff; color: #5a3fe0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qa-log, .qa-cache { background: #13161c; color: #d7dbe3; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 12px; border-radius: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; }

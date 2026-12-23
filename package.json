@@ -1,0 +1,103 @@
+{
+  "name": "@gameball/web-sdk",
+  "version": "0.1.0",
+  "description": "Gameball in-app messaging for websites, React, Angular and Ionic apps",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gameballers/gameball-web-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gameballers/gameball-web-sdk/issues"
+  },
+  "homepage": "https://gameball.co",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./capacitor": {
+      "import": {
+        "types": "./dist/capacitor.d.ts",
+        "default": "./dist/capacitor.mjs"
+      },
+      "require": {
+        "types": "./dist/capacitor.d.cts",
+        "default": "./dist/capacitor.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "build:env": "node scripts/build-env.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src test e2e --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "size": "node scripts/size-check.mjs",
+    "serve": "node scripts/serve.mjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run size",
+    "prepack": "npm run build",
+    "e2e": "playwright test",
+    "e2e:report": "playwright show-report",
+    "example:react": "npm --prefix examples/react-site run dev",
+    "example:react:preview": "npm --prefix examples/react-site run build && npm --prefix examples/react-site run preview",
+    "example:angular": "npm --prefix examples/angular-site start",
+    "e2e:setup": "npm --prefix examples/react-site install && npm --prefix examples/angular-site install && npm --prefix examples/ionic-app install && npm --prefix examples/ionic-react-check install",
+    "e2e:vanilla": "playwright test --project=vanilla",
+    "e2e:ios": "node e2e/ios/run-ios.mjs",
+    "example:ionic": "npm --prefix examples/ionic-app start",
+    "example:ionic:ios": "npm --prefix examples/ionic-app run ios",
+    "example:ionic-react": "npm --prefix examples/ionic-react-check run dev",
+    "example:ionic-react:ios": "npm --prefix examples/ionic-react-check run ios",
+    "release:check": "npm run check && npm pack --dry-run"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^20.19.43",
+    "@typescript-eslint/eslint-plugin": "^8.8.0",
+    "@typescript-eslint/parser": "^8.8.0",
+    "eslint": "^8.57.0",
+    "jsdom": "^25.0.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "typesVersions": {
+    "*": {
+      "capacitor": [
+        "./dist/capacitor.d.ts"
+      ]
+    }
+  },
+  "keywords": [
+    "gameball",
+    "in-app-messaging",
+    "loyalty",
+    "engagement",
+    "capacitor",
+    "ionic",
+    "sdk"
+  ]
+}

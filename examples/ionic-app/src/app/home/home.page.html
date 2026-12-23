@@ -1,0 +1,21 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Gameball QA</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <div class="shop">
+    <article class="product">
+      <h2>Running shoes</h2>
+      <p>EGP 1,200</p>
+      <button data-qa="shop-add-to-cart" type="button" (click)="addToCart()">Add to cart</button>
+    </article>
+    <article class="product">
+      <h2>Backpack</h2>
+      <p>EGP 650</p>
+      <button data-qa="shop-view-product" type="button" (click)="viewProduct()">View product</button>
+    </article>
+  </div>
+  <app-qa-panel />
+</ion-content>

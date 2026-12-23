@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gameball Web SDK — vanilla sample</title>
+  <link rel="stylesheet" href="./qa-panel.css">
+</head>
+<body>
+  <header class="shop-header">
+    <h1>Smart Shopper (web)</h1>
+    <p>A plain HTML page using <code>dist/gameball.min.js</code>. Everything below the line is the QA driver panel.</p>
+  </header>
+  <main class="shop">
+    <article class="product"><h2>Running shoes</h2><p>EGP 1,200</p><button data-qa="shop-add-to-cart" type="button">Add to cart</button></article>
+    <article class="product"><h2>Backpack</h2><p>EGP 650</p><button data-qa="shop-view-product" type="button">View product</button></article>
+  </main>
+
+  <section class="qa" aria-label="QA driver panel">
+    <div class="qa-row">
+      <span class="qa-chip" data-qa="qa-status">Messages off</span>
+      <label>Customer <input data-qa="qa-customer" value=""></label>
+      <button data-qa="qa-identify" type="button">Identify</button>
+      <button data-qa="qa-start" type="button">Start</button>
+      <button data-qa="qa-stop" type="button">Stop</button>
+      <label>Lang <select data-qa="qa-lang"><option value="en">en</option><option value="ar">ar</option><option value="fr">fr</option></select></label>
+      <label><input type="checkbox" data-qa="qa-overlay"> Host overlay open</label>
+    </div>
+    <div class="qa-row">
+      <span class="qa-chip" data-qa="qa-widget-status">Widget off</span>
+      <button data-qa="qa-profile" type="button">Show profile</button>
+      <button data-qa="qa-widget-open" type="button">Open widget</button>
+      <button data-qa="qa-widget-close" type="button">Close widget in 3 s</button>
+      <button data-qa="qa-widget-toggle" type="button">Turn widget off</button>
+    </div>
+    <div class="qa-row">
+      <label>Event <input data-qa="qa-event-name" placeholder="qa_show"></label>
+      <label>k1 <input data-qa="qa-meta-key-1" placeholder="amount"></label><label>v1 <input data-qa="qa-meta-value-1" placeholder="150"></label>
+      <label>k2 <input data-qa="qa-meta-key-2"></label><label>v2 <input data-qa="qa-meta-value-2"></label>
+      <label>k3 <input data-qa="qa-meta-key-3"></label><label>v3 <input data-qa="qa-meta-value-3"></label>
+      <button data-qa="qa-fire" type="button">Fire</button>
+      <button data-qa="qa-fire-delayed" type="button">Fire in 5 s</button>
+    </div>
+    <div class="qa-row">
+      <label>Product <input data-qa="qa-purchase-product" value="sku-1"></label>
+      <label>Price <input data-qa="qa-purchase-price" value="120"></label>
+      <button data-qa="qa-purchase" type="button">Log purchase</button>
+      <button data-qa="qa-clear-storage" type="button">Clear SDK storage</button>
+      <button data-qa="qa-show-cache" type="button">Show cached sync</button>
+    </div>
+    <pre class="qa-log" data-qa="qa-log" aria-live="polite"></pre>
+    <pre class="qa-cache" data-qa="qa-cache" hidden></pre>
+  </section>
+
+  <script src="../config.local.js"></script>
+  <script src="../../dist/gameball.min.js"></script>
+  <script src="./qa-panel.js"></script>
+</body>
+</html>

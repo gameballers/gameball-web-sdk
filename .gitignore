@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+examples/config.local.js
+.DS_Store
+docs/superpowers/
+e2e/.run.json
+e2e/results/
+test-results/
+playwright-report/
+test-results.xml
