@@ -7,7 +7,9 @@ The Gameball widget and in-app messaging for websites and hybrid apps. One packa
 <script src="https://cdn.gameball.co/web-sdk/v1/gameball.min.js"></script>
 <script>
   Gameball.init({ apiKey: 'YOUR_API_KEY', lang: 'en' });
-  Gameball.identify('customer-123', { preferredLanguage: 'en' }).finally(() => Gameball.startInAppMessaging());
+  Gameball.identify('customer-123', { preferredLanguage: 'en' })
+    .catch((e) => console.warn(e.message)) // e.g. a displayName over 100 characters
+    .finally(() => Gameball.startInAppMessaging());
 </script>
 ```
 
@@ -38,7 +40,7 @@ Capacitor apps add `import { capacitorAdapter } from '@gameball/web-sdk/capacito
 | Call | Purpose |
 |---|---|
 | `init({ apiKey, lang?, widget?, sessionToken?, apiBaseUrl?, platform?, appVersion?, adapter?, debug? })` | Configure once at page load. Also loads the widget (see [Widget](#widget)). |
-| `identify(customerId, attributes?, { sessionToken? }?)` | Register/update the customer, for messages and the widget. Their `preferredLanguage` sets the language of both only when `init` has no `lang`: the page's language wins. |
+| `identify(customerId, attributes?, { sessionToken? }?)` | Register/update the customer, for messages and the widget. Their `preferredLanguage` sets the language of both only when `init` has no `lang`: the page's language wins. Values the API would refuse are refused before anything is sent: the promise rejects with a `GameballValidationError` (`field`, `limit`, `length`) and the reason is always printed to the console. Limits: `customerId` and `displayName` 100 characters; `firstName`, `lastName`, `email` and `gender` 50; `mobile`, `country`, `city`, `zip` and `preferredLanguage` 1,000; `dateOfBirth` and `joinDate` must be dates. |
 | `showProfile(page?)` | Open the widget, or a page of it: `'faq'`, `{ name: 'wheel', id: 123 }`. |
 | `openWidget()` / `closeWidget()` | Open or close the widget. |
 | `sendEvent(name, properties?)` | Send a custom event; matching campaigns display immediately. |

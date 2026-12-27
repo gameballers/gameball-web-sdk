@@ -289,6 +289,20 @@ describe('GameballSdk', () => {
     expect(byPath('/inapp-messages/sync').map((c) => c.body.locale)).toEqual(['ar', 'en']);
   });
 
+  it('identify refuses a value the API would reject: logs it whatever the debug setting, sends nothing, changes nothing', async () => {
+    const { g, calls } = sdk();
+    g.init({ apiKey: 'KEY', debug: false });
+    await g.identify('c1');
+    const before = calls.length;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(g.identify('c2', { displayName: 'x'.repeat(500) })).rejects.toMatchObject({ name: 'GameballValidationError', field: 'displayName', limit: 100, length: 500 });
+    expect(error).toHaveBeenCalledWith('[Gameball] identify: displayName is 500 characters; the limit is 100. Nothing was sent.');
+    expect(calls.length).toBe(before);
+    await g.sendEvent('e');
+    expect(calls.at(-1)!.body.customerId).toBe('c1'); // still the previous customer
+    error.mockRestore();
+  });
+
   it('startInAppMessaging resolves once the first sync and the session-start check are done', async () => {
     let releaseSync!: () => void;
     const syncHeld = new Promise<void>((resolve) => { releaseSync = resolve; });

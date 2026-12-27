@@ -2,7 +2,8 @@ import type { GameballAdapter, Platform } from './adapter';
 import { BatchedMessageAnalytics } from './analytics/analytics';
 import { GameballApiClient, DEFAULT_API_BASE_URL } from './api/client';
 import { DISPLAY_HISTORY_KEY, StoredFrequencyCap } from './evaluation/frequency-cap';
-import { iamLog, setLogEnabled } from './log';
+import { iamLog, setLogEnabled, integrationError } from './log';
+import { checkCustomer } from './models/customer-checks';
 import type { ClickAction, InAppMessage, MessageButton } from './models/message';
 import { PURCHASE_EVENT_NAME } from './models/trigger';
 import { CachingVariableSource } from './personalisation/variable-source';
@@ -134,6 +135,9 @@ export class GameballSdk {
   async identify(customerId: string, attributes: Record<string, unknown> = {}, options: IdentifyOptions = {}): Promise<void> {
     const api = this.requireApi('identify');
     if (!api) return;
+    // Checked before any state changes: a refused customer leaves messaging and the widget as they were.
+    const problem = checkCustomer(customerId, attributes);
+    if (problem) { integrationError(problem.message); throw problem; }
     // Both before the request: the token has to be on it, and the widget starts in the next task
     // and has to start with this customer.
     const isNew = this.identifiedId !== null && this.identifiedId !== customerId;

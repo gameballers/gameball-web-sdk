@@ -422,6 +422,67 @@ describe('InAppMessagingService', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(h.prefetcher.calls.length).toBe(before + 1);
     });
+
+    describe('artwork still loading', () => {
+      const img = (id: string, url: string) => message({ id, campaignId: Number(id), imageUrl: url });
+      async function startHolding(campaigns: Campaign[], urls: string[]) {
+        const h = harness(sync(campaigns));
+        for (const u of urls) h.prefetcher.holding.add(u);
+        const started = h.service.start({ customerId: 'c1' });
+        await vi.advanceTimersByTimeAsync(5_000); // the sync's prefetch gives up; the artwork is still loading
+        await started;
+        return h;
+      }
+
+      it('a triggered message waits for its artwork and shows once it lands', async () => {
+        const h = await startHolding([campaign(1, { trigger: eventTrigger('e'), message: img('1', 'https://cdn/a.png') })], ['https://cdn/a.png']);
+        h.service.onCustomEvent('e');
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(h.presenter.shownIds).toEqual([]);
+        h.prefetcher.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.presenter.shownIds).toEqual(['1']);
+        expect(h.emitted).toEqual(['1']);
+      });
+
+      it('drops the message when its artwork is not ready within 10 s', async () => {
+        const h = await startHolding([campaign(1, { trigger: eventTrigger('e'), message: img('1', 'https://cdn/a.png') })], ['https://cdn/a.png']);
+        h.service.onCustomEvent('e');
+        await vi.advanceTimersByTimeAsync(10_000);
+        h.prefetcher.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.presenter.shownIds).toEqual([]);
+      });
+
+      it('a newer trigger replaces the message that is waiting', async () => {
+        const h = await startHolding([
+          campaign(1, { trigger: eventTrigger('e1'), message: img('1', 'https://cdn/a.png') }),
+          campaign(2, { trigger: eventTrigger('e2'), message: img('2', 'https://cdn/b.png') }),
+        ], ['https://cdn/a.png', 'https://cdn/b.png']);
+        h.service.onCustomEvent('e1');
+        h.service.onCustomEvent('e2');
+        h.prefetcher.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.presenter.shownIds).toEqual(['2']);
+      });
+
+      it('a wait that crosses another message keeps to the cooldown, then shows', async () => {
+        const h = await startHolding([
+          campaign(1, { trigger: eventTrigger('e1'), message: img('1', 'https://cdn/a.png') }),
+          campaign(2, { trigger: eventTrigger('e2') }),
+        ], ['https://cdn/a.png']);
+        h.service.onCustomEvent('e1');
+        h.service.onCustomEvent('e2'); // no artwork: shows at once while 1 waits
+        expect(h.presenter.shownIds).toEqual(['2']);
+        h.presenter.paint(); h.presenter.dismiss();
+        h.prefetcher.release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(h.presenter.shownIds).toEqual(['2']); // inside the 30 s floor
+        h.advance(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(h.presenter.shownIds).toEqual(['2', '1']);
+      });
+    });
   });
 
   describe('personalisation', () => {

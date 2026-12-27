@@ -43,3 +43,11 @@ export function setLogEnabled(value: boolean): void {
 export function isLogEnabled(): boolean {
   return (globalThis as LogHost)[FLAG] ?? defaultEnabled();
 }
+
+/**
+ * An integration mistake the site has to fix (a value the API would refuse). Printed whatever the
+ * debug setting, on a live site too: unlike a diagnostic, the integrator can act on it.
+ */
+export function integrationError(message: string): void {
+  console.error(`[Gameball] ${message}`);
+}

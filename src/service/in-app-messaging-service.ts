@@ -28,6 +28,8 @@ export const DEFAULT_SESSION_TIMEOUT_MS = DEFAULT_DISPLAY_COOLDOWN_MS;
 export const DEFAULT_ARTWORK_PREFETCH_TIMEOUT_MS = 5_000;
 export const DEFAULT_VARIABLE_TIMEOUT_MS = 2_000;
 export const DEFAULT_ARTWORK_RETRY_INTERVAL_MS = 30_000;
+/** How long a triggered message waits for artwork that is still loading before it is dropped. */
+export const DEFAULT_ARTWORK_WAIT_MS = 10_000;
 const PRE_ACTION_FLUSH_TIMEOUT_MS = 800;
 const SLOW_PREFETCH_MS = 1_000;
 const SURFACE_RETRY_MS = 250;
@@ -56,6 +58,7 @@ export interface ServiceOptions {
   prefetchTimeoutMs?: number;
   variableTimeoutMs?: number;
   artworkRetryIntervalMs?: number;
+  artworkWaitMs?: number;
 }
 
 /** Wires fetching, evaluation, deferral, display and analytics together. Owns the pending slot; owns no display policy (selectCampaign) and no drawing (presenter). */
@@ -88,6 +91,11 @@ export class InAppMessagingService {
   private onAction: OnAction | undefined;
   private campaigns: Campaign[] = [];
   private artworkReady = new Set<CampaignKey>();
+  /** Artwork that answered and failed (a 404, a refused http:// URL): such a campaign is passed over, never waited for. */
+  private artworkFailed = new Set<CampaignKey>();
+  /** The message waiting for its artwork, if any; a newer trigger replaces it. */
+  private artworkWait: object | null = null;
+  private readonly artworkWaitMs: number;
   private artworkCheckedAt: number | null = null;
   private artworkRefreshInFlight = false;
   private cooldownMs = DEFAULT_DISPLAY_COOLDOWN_MS;
@@ -123,6 +131,7 @@ export class InAppMessagingService {
     this.prefetchTimeoutMs = options.prefetchTimeoutMs ?? DEFAULT_ARTWORK_PREFETCH_TIMEOUT_MS;
     this.variableTimeoutMs = options.variableTimeoutMs ?? DEFAULT_VARIABLE_TIMEOUT_MS;
     this.artworkRetryIntervalMs = options.artworkRetryIntervalMs ?? DEFAULT_ARTWORK_RETRY_INTERVAL_MS;
+    this.artworkWaitMs = options.artworkWaitMs ?? DEFAULT_ARTWORK_WAIT_MS;
   }
 
   get isStarted(): boolean { return this.customerId !== null; }
@@ -148,6 +157,7 @@ export class InAppMessagingService {
     this.presenter.dismiss();
     this.campaigns = [];
     this.artworkReady = new Set();
+    this.artworkFailed = new Set();
     this.presentationInFlight = false;
     this.artworkRefreshInFlight = false;
     this.lastPausedAt = null;
@@ -216,6 +226,7 @@ export class InAppMessagingService {
     this.presenter.dismiss();
     this.campaigns = [];
     this.artworkReady = new Set();
+    this.artworkFailed = new Set();
     this.artworkCheckedAt = null;
     this.quietHours = null;
     this.presentationInFlight = false;
@@ -228,6 +239,7 @@ export class InAppMessagingService {
 
   private clearPending(): void {
     this.pending = null;
+    this.artworkWait = null;
     if (this.floorRetry !== null) { this.cancel(this.floorRetry); this.floorRetry = null; }
     if (this.surfaceRetry !== null) { this.cancel(this.surfaceRetry); this.surfaceRetry = null; }
     this.surfaceRetryScheduled = false;
@@ -318,26 +330,28 @@ export class InAppMessagingService {
   private async prefetchArtwork(): Promise<void> {
     const campaigns = this.campaigns;
     this.artworkCheckedAt = this.clock();
-    if (campaigns.length === 0) { this.artworkReady = new Set(); return; }
+    if (campaigns.length === 0) { this.artworkReady = new Set(); this.artworkFailed = new Set(); return; }
     const startedAt = this.clock();
     const generation = this.generation;
-    const ready = await Promise.all(campaigns.map((c) => this.isArtworkReady(c)));
+    const status = await Promise.all(campaigns.map((c) => this.artworkStatus(c, this.prefetchTimeoutMs)));
     // A stop/switch while the images loaded means these results belong to a session that is gone.
     if (this.generation !== generation) return;
-    this.artworkReady = new Set(campaigns.filter((_, i) => ready[i]).map(campaignKeyOf));
+    this.artworkReady = new Set(campaigns.filter((_, i) => status[i] === 'ready').map(campaignKeyOf));
+    this.artworkFailed = new Set(campaigns.filter((_, i) => status[i] === 'failed').map(campaignKeyOf));
     const took = this.clock() - startedAt;
     if (took > SLOW_PREFETCH_MS) iamLog(`artwork for ${campaigns.length} campaign(s) took ${took}ms, delaying the first message by that much`);
   }
 
-  private async isArtworkReady(campaign: Campaign): Promise<boolean> {
+  /** 'slow' = still loading when the time ran out: worth waiting for, unlike 'failed'. */
+  private async artworkStatus(campaign: Campaign, timeoutMs: number): Promise<'ready' | 'failed' | 'slow'> {
     try {
-      return await this.withTimeout(this.prefetcher.prefetch(campaign.message), this.prefetchTimeoutMs, () => {
-        iamLog(`campaign "${campaign.campaignId}" artwork did not load within ${this.prefetchTimeoutMs}ms`);
-        return false;
+      return await this.withTimeout(this.prefetcher.prefetch(campaign.message).then((ok) => (ok ? 'ready' : 'failed') as 'ready' | 'failed'), timeoutMs, () => {
+        iamLog(`campaign "${campaign.campaignId}" artwork did not load within ${timeoutMs}ms`);
+        return 'slow' as const;
       });
     } catch (error) {
       iamLog(`campaign "${campaign.campaignId}" artwork failed (${String(error)})`);
-      return false;
+      return 'failed';
     }
   }
 
@@ -349,13 +363,13 @@ export class InAppMessagingService {
     const generation = this.generation;
     void (async () => {
       try {
-        const ready = await Promise.all(notReady.map((c) => this.isArtworkReady(c)));
+        const status = await Promise.all(notReady.map((c) => this.artworkStatus(c, this.prefetchTimeoutMs)));
         // The customer (or the campaign set) may have changed while the images loaded; marking
         // artwork ready for campaigns nobody is evaluating any more would be a stale write.
         if (this.generation !== generation) return;
-        const recovered = notReady.filter((_, i) => ready[i]).map(campaignKeyOf);
+        const recovered = notReady.filter((_, i) => status[i] === 'ready').map(campaignKeyOf);
         if (recovered.length) {
-          for (const key of recovered) this.artworkReady.add(key);
+          for (const key of recovered) { this.artworkReady.add(key); this.artworkFailed.delete(key); }
           iamLog(`artwork for ${recovered.length} campaign(s) loaded on retry; they can display again for the rest of this session`);
         }
       } finally {
@@ -367,7 +381,8 @@ export class InAppMessagingService {
 
   private evaluate(occurrence: TriggerOccurrence): void {
     if (this.campaigns.length === 0) { iamLog('trigger ignored: no campaigns loaded'); return; }
-    const displayable: Campaign[] = [];
+    // Candidates: artwork ready, or still loading (waited for below). Artwork that failed is passed over.
+    const candidates: Campaign[] = [];
     const notReady: Campaign[] = [];
     for (const c of this.campaigns) {
       // Dropped here rather than at parse, and before selection rather than at display. On the web
@@ -379,15 +394,17 @@ export class InAppMessagingService {
         iamLog(`campaign "${campaignLabel(c)}" passed over: game campaigns are opened by the Gameball widget on web, not by this SDK`);
         continue;
       }
-      if (this.artworkReady.has(campaignKeyOf(c))) displayable.push(c);
+      if (!this.artworkFailed.has(campaignKeyOf(c))) candidates.push(c);
       else { notReady.push(c); iamLog(`campaign "${c.campaignId}" passed over: artwork not ready`); }
     }
     if (notReady.length) this.maybeRefreshArtwork(notReady);
-    if (displayable.length === 0) return;
+    if (candidates.length === 0) return;
 
     const now = this.clock();
-    const campaign = selectCampaign({ occurrence, campaigns: displayable, capState: this.cap.snapshot(), nowMs: now, cooldownMs: this.cooldownMs, quietHours: this.quietHours });
+    const campaign = selectCampaign({ occurrence, campaigns: candidates, capState: this.cap.snapshot(), nowMs: now, cooldownMs: this.cooldownMs, quietHours: this.quietHours });
     if (!campaign) return;
+    if (!this.artworkReady.has(campaignKeyOf(campaign))) { this.awaitArtwork(campaign); return; }
+    const displayable = candidates.filter((c) => this.artworkReady.has(campaignKeyOf(c)));
 
     this.emit?.(campaign.message);
     switch (this.decide(campaign.message)) {
@@ -403,6 +420,47 @@ export class InAppMessagingService {
         this.tryPresent(campaign);
         this.deferRunnerUp(occurrence, displayable, campaign, capBefore);
       }
+    }
+  }
+
+  /**
+   * Holds a triggered message whose artwork is still loading, rather than skipping it, and shows it
+   * once the artwork is in, at most artworkWaitMs later; after that it is dropped. A newer trigger
+   * replaces the one waiting, as a newer deferral replaces an older one.
+   */
+  private awaitArtwork(campaign: Campaign): void {
+    const token = {};
+    if (this.artworkWait) iamLog(`a message waiting for its artwork was replaced by campaign "${campaign.campaignId}"`);
+    this.artworkWait = token;
+    const generation = this.generation;
+    iamLog(`campaign "${campaign.campaignId}" waits for its artwork (up to ${this.artworkWaitMs}ms)`);
+    void this.artworkStatus(campaign, this.artworkWaitMs).then((status) => {
+      if (this.artworkWait !== token || this.generation !== generation || !this.isStarted) return;
+      this.artworkWait = null;
+      const key = campaignKeyOf(campaign);
+      if (status !== 'ready') {
+        if (status === 'failed') this.artworkFailed.add(key);
+        iamLog(`campaign "${campaign.campaignId}" dropped: its artwork was not ready within ${this.artworkWaitMs}ms`);
+        return;
+      }
+      this.artworkReady.add(key);
+      this.showAfterWait(campaign);
+    });
+  }
+
+  /** The display rules are checked again: the wait may have crossed a cooldown, a cap or quiet hours. */
+  private showAfterWait(campaign: Campaign): void {
+    const capState = this.cap.snapshot();
+    const now = this.clock();
+    if (!isRepeatEligible(campaign, capState, now)) { iamLog(`campaign "${campaign.campaignId}" dropped: it may not display again yet`); return; }
+    if (this.quietHours && quietHoursContains(this.quietHours, new Date(now))) { iamLog(`campaign "${campaign.campaignId}" dropped: it is now inside the quiet-hours window`); return; }
+    this.emit?.(campaign.message);
+    switch (this.decide(campaign.message)) {
+      case 'discard': iamLog(`campaign "${campaign.campaignId}" discarded by beforeDisplay`); return;
+      case 'later': this.defer(campaign, 'the host asked to display it later'); return;
+      case 'show':
+        if (isWithinFloor(capState, now, this.cooldownMs)) { this.defer(campaign, 'the cooldown has not elapsed'); this.scheduleFloorRetry(capState.lastDisplayAt); return; }
+        this.tryPresent(campaign);
     }
   }
 

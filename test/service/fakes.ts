@@ -67,11 +67,21 @@ export class FakeCache implements CampaignCache {
 
 export class FakePrefetcher implements ArtworkPrefetcher {
   failing = new Set<string>();
+  /** URLs still loading: their prefetch settles only on release(). */
+  holding = new Set<string>();
   calls: string[] = [];
+  private waiters: (() => void)[] = [];
   async prefetch(message: InAppMessage): Promise<boolean> {
     this.calls.push(message.id);
     const urls = [message.imageUrl, message.iconUrl].filter((u): u is string => !!u);
+    if (urls.some((u) => this.holding.has(u))) await new Promise<void>((resolve) => this.waiters.push(resolve));
     return urls.every((u) => !this.failing.has(u));
+  }
+  /** The held images finish loading (or fail, if also in `failing`). */
+  release(): void {
+    this.holding.clear();
+    const waiters = this.waiters; this.waiters = [];
+    for (const w of waiters) w();
   }
 }
 

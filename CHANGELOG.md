@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A message whose artwork is still loading waits for it, up to 10 s, instead of being skipped. It
+  then shows under the usual rules (cooldown, caps, quiet hours, the open widget); after 10 s it is
+  dropped. A newer trigger replaces the one waiting. Artwork that failed (a 404, an `http://` URL)
+  is still passed over at once.
+- `identify()` refuses values the customers API would reject (an empty or over-long `customerId`,
+  over-long name, email or address fields, a date that is not a date). Nothing is sent, the
+  previous customer stays, the promise rejects with a `GameballValidationError` naming the field,
+  and the reason is printed to the console even when debug output is off.
 - `startInAppMessaging()` returns a promise that resolves once the first sync and the session-start
   check are done, so a site can hold an event that must see the synced campaigns. It never rejects;
   calls that ignore the result are unaffected.

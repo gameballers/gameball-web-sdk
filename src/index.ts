@@ -3,3 +3,4 @@ export type { GameballInitConfig, StartInAppMessagingOptions, PurchaseInput, Fac
 export type { InAppMessage, MessageButton, ClickAction, MessageType, MessageLayout, MessageOrientation, SlidePosition, MessageStyle, ButtonStyle, TextAlign } from './models/message';
 export type { GameballAdapter, Platform } from './adapter';
 export { SDK_VERSION } from './version';
+export { GameballValidationError } from './models/customer-checks';
