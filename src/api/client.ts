@@ -9,9 +9,11 @@ export const EVENTS_PATH = `${V4}/inapp-messages/events`;
 export const VARIABLES_PATH = `${V4}/inapp-messages/variables`;
 export const CUSTOMERS_PATH = `${V4}/customers`;
 export const CUSTOM_EVENTS_PATH = `${V4}/events`;
-// With a session token, customers and events go to v4.1, as in the mobile SDKs. In-App paths stay on
-// v4.0: their v4.1 versions answer 401 to API key requests.
+// With a session token every call goes to v4.1, In-App paths included; without one, v4.0.
 const V4_1 = '/api/v4.1/integrations';
+export const SECURE_SYNC_PATH = `${V4_1}/inapp-messages/sync`;
+export const SECURE_EVENTS_PATH = `${V4_1}/inapp-messages/events`;
+export const SECURE_VARIABLES_PATH = `${V4_1}/inapp-messages/variables`;
 export const SECURE_CUSTOMERS_PATH = `${V4_1}/customers`;
 export const SECURE_CUSTOM_EVENTS_PATH = `${V4_1}/events`;
 
@@ -24,6 +26,8 @@ export interface ApiClientConfig {
   sdkVersion: string;
   /** Proves the customer to the backend. Read on every request. */
   sessionToken?: () => string | undefined;
+  /** A request sent with a token got 401. Resolves true once a new token is in place, so the request is retried once. */
+  onTokenRefused?: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
 }
 
@@ -49,10 +53,18 @@ export class GameballApiClient {
     return f(`${this.config.baseUrl().replace(/\/$/, '')}${path}`, init);
   }
 
+  /** v4.1 when there is a token, v4.0 without. A refused token gets one refresh and one retry. */
+  private async send(path: string, securePath: string, body: unknown, keepalive = false): Promise<Response> {
+    const hadToken = !!this.config.sessionToken?.();
+    const response = await this.post(hadToken ? securePath : path, body, keepalive);
+    if (response.status !== 401 || !hadToken || !this.config.onTokenRefused || !(await this.config.onTokenRefused())) return response;
+    return this.post(this.config.sessionToken?.() ? securePath : path, body, keepalive);
+  }
+
   /** Raw response body, or null when there is nothing usable (the caller keeps its cache on null). */
   async sync(customerId: string): Promise<string | null> {
     try {
-      const response = await this.post(SYNC_PATH, {
+      const response = await this.send(SYNC_PATH, SECURE_SYNC_PATH, {
         customerId,
         platform: this.config.platformCode(),
         locale: this.config.lang(),
@@ -75,7 +87,7 @@ export class GameballApiClient {
   /** keepalive so the flush on pagehide survives the page going away (payloads stay well under 64 KB). */
   async sendMessageEvents(customerId: string, events: MessageEvent[]): Promise<SendResult> {
     try {
-      const response = await this.post(EVENTS_PATH, { customerId, platform: this.config.platformCode(), events }, true);
+      const response = await this.send(EVENTS_PATH, SECURE_EVENTS_PATH, { customerId, platform: this.config.platformCode(), events }, true);
       if (response.ok) {
         try {
           const body = (await response.json()) as { rejected?: unknown };
@@ -96,7 +108,7 @@ export class GameballApiClient {
 
   async fetchVariables(customerId: string): Promise<Record<string, string>> {
     try {
-      const response = await this.post(VARIABLES_PATH, { customerId });
+      const response = await this.send(VARIABLES_PATH, SECURE_VARIABLES_PATH, { customerId });
       if (!response.ok) { iamLog(`variables: HTTP ${response.status} — displaying the text already held`); return {}; }
       const body = (await response.json()) as { variables?: unknown };
       if (typeof body.variables !== 'object' || body.variables === null) return {};
@@ -113,7 +125,7 @@ export class GameballApiClient {
     try {
       const body: Record<string, unknown> = { customerId, customerAttributes: attributes };
       if (osType) body.osType = osType;
-      const response = await this.post(this.config.sessionToken?.() ? SECURE_CUSTOMERS_PATH : CUSTOMERS_PATH, body);
+      const response = await this.send(CUSTOMERS_PATH, SECURE_CUSTOMERS_PATH, body);
       if (!response.ok) iamLog(`customers: HTTP ${response.status}`);
       return response.ok;
     } catch (error) {
@@ -124,7 +136,7 @@ export class GameballApiClient {
 
   async sendEvent(customerId: string, name: string, metadata: Record<string, unknown>): Promise<boolean> {
     try {
-      const response = await this.post(this.config.sessionToken?.() ? SECURE_CUSTOM_EVENTS_PATH : CUSTOM_EVENTS_PATH, { customerId, events: { [name]: metadata } });
+      const response = await this.send(CUSTOM_EVENTS_PATH, SECURE_CUSTOM_EVENTS_PATH, { customerId, events: { [name]: metadata } });
       if (!response.ok) iamLog(`events: HTTP ${response.status}`);
       return response.ok;
     } catch (error) {

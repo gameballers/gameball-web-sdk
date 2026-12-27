@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- With a session token, In-App sync, events and variables use the v4.1 API too, like customers and
+  events already did; without a token they stay on v4.0.
+- `setSessionToken(token)` swaps the token for the identified customer in place: the next requests
+  carry it and the widget takes it without a reload or a new sync.
+- `init({ onSessionTokenExpired })`: when Gameball refuses the token, the SDK asks this callback for a
+  new one (once for every request refused together), switches to it and retries each refused request
+  once. With no new token, one console error says so and nothing loops.
 - A message whose artwork is still loading waits for it, up to 10 s, instead of being skipped. It
   then shows under the usual rules (cooldown, caps, quiet hours, the open widget); after 10 s it is
   dropped. A newer trigger replaces the one waiting. Artwork that failed (a 404, an `http://` URL)

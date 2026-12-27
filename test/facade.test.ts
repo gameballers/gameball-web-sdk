@@ -352,6 +352,62 @@ describe('GameballSdk', () => {
   });
 });
 
+describe('GameballSdk session token refresh', () => {
+  function tokenSdk(valid: Set<string>) {
+    const calls: { path: string; token?: string }[] = [];
+    const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      const token = (init?.headers as Record<string, string>)['X-GB-Token'];
+      calls.push({ path: String(url).replace(/^https:\/\/[^/]+\/api\//, ''), token });
+      if (token && !valid.has(token)) return new Response('{"message":"the authorization token has expired"}', { status: 401 });
+      return new Response(String(url).endsWith('/sync') ? syncPayload([]) : '{"variables":{}}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const widgetTokens: string[] = [];
+    const g = new GameballSdk({
+      fetchImpl, store: new MemoryStore(), presenter: new FakePresenter(), prefetcher: new FakePrefetcher(), attachSession: () => () => {},
+      createWidget: () => ({ start: () => {}, setCustomer: () => {}, open: () => {}, close: () => {}, setSessionToken: (t: string) => { widgetTokens.push(t); } }),
+    });
+    return { g, calls, widgetTokens };
+  }
+
+  it('setSessionToken swaps the token for the next requests and hands it to the widget, without a new sync', async () => {
+    const { g, calls, widgetTokens } = tokenSdk(new Set(['A', 'B']));
+    g.init({ apiKey: 'KEY', sessionToken: 'A', widget: true });
+    await g.identify('c1'); g.startInAppMessaging(); await settle();
+    const syncs = calls.filter((c) => c.path.endsWith('/sync')).length;
+    g.setSessionToken('B');
+    expect(widgetTokens).toEqual(['B']);
+    await g.sendEvent('e');
+    expect(calls.at(-1)).toEqual({ path: 'v4.1/integrations/events', token: 'B' });
+    expect(calls.filter((c) => c.path.endsWith('/sync')).length).toBe(syncs);
+  });
+
+  it('an expired token asks onSessionTokenExpired once for requests refused together, then retries each once', async () => {
+    const valid = new Set(['FRESH']);
+    let asked = 0;
+    const { g, calls, widgetTokens } = tokenSdk(valid);
+    g.init({ apiKey: 'KEY', sessionToken: 'STALE', widget: true, onSessionTokenExpired: async () => { asked++; return 'FRESH'; } });
+    await Promise.all([g.identify('c1'), g.sendEvent('e')]);
+    await g.identify('c1');
+    expect(asked).toBe(1);
+    expect(widgetTokens).toEqual(['FRESH']);
+    expect(calls.filter((c) => c.token === 'FRESH').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('with no new token it gives up with one console error and does not ask again for the same token', async () => {
+    let asked = 0;
+    const { g, calls } = tokenSdk(new Set());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    g.init({ apiKey: 'KEY', sessionToken: 'STALE', widget: false, onSessionTokenExpired: () => { asked++; return null; } });
+    await g.identify('c1');
+    await g.identify('c1');
+    expect(asked).toBe(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0]![0])).toContain('the session token was refused');
+    expect(calls.filter((c) => c.path.endsWith('customers'))).toHaveLength(2); // one each, no retry loop
+    error.mockRestore();
+  });
+});
+
 describe('GameballSdk and the widget', () => {
   function withWidget(messages: unknown[] = []) {
     const headers: Record<string, string>[] = [];

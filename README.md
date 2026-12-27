@@ -39,8 +39,9 @@ Capacitor apps add `import { capacitorAdapter } from '@gameball/web-sdk/capacito
 
 | Call | Purpose |
 |---|---|
-| `init({ apiKey, lang?, widget?, sessionToken?, apiBaseUrl?, platform?, appVersion?, adapter?, debug? })` | Configure once at page load. Also loads the widget (see [Widget](#widget)). |
+| `init({ apiKey, lang?, widget?, sessionToken?, onSessionTokenExpired?, apiBaseUrl?, platform?, appVersion?, adapter?, debug? })` | Configure once at page load. Also loads the widget (see [Widget](#widget)). |
 | `identify(customerId, attributes?, { sessionToken? }?)` | Register/update the customer, for messages and the widget. Their `preferredLanguage` sets the language of both only when `init` has no `lang`: the page's language wins. Values the API would refuse are refused before anything is sent: the promise rejects with a `GameballValidationError` (`field`, `limit`, `length`) and the reason is always printed to the console. Limits: `customerId` and `displayName` 100 characters; `firstName`, `lastName`, `email` and `gender` 50; `mobile`, `country`, `city`, `zip` and `preferredLanguage` 1,000; `dateOfBirth` and `joinDate` must be dates. |
+| `setSessionToken(token)` | A new token for the customer already identified (your session renewed). The next requests carry it and the widget takes it in place: no reload, no new sync. A different customer goes through `identify()`. |
 | `showProfile(page?)` | Open the widget, or a page of it: `'faq'`, `{ name: 'wheel', id: 123 }`. |
 | `openWidget()` / `closeWidget()` | Open or close the widget. |
 | `sendEvent(name, properties?)` | Send a custom event; matching campaigns display immediately. |
@@ -61,7 +62,11 @@ Capacitor apps add `import { capacitorAdapter } from '@gameball/web-sdk/capacito
 - **Identify right after `init`** when you know the customer. The widget then starts once, with them; a later `identify` reloads it.
 - **Remove the old widget snippet.** If it is still on the page, the SDK leaves that widget and its customer alone instead of loading a second one.
 - **Events.** Send them with `Gameball.sendEvent` only. Sending them through `GbSdk.sendEvent` too would count them twice.
-- **Customer token.** If your server creates one, pass it as `sessionToken` to `init` or `identify`. Customers and events then use the v4.1 API, as in the mobile SDKs. A new customer never inherits the previous one's token.
+- **Customer token.** If your server creates one ([session tokens](https://docs.gameball.co/api-reference/overview/session-tokens)), pass it as `sessionToken` to `init` or `identify`. Every call then uses the v4.1 API, In-App messages included; without a token the SDK uses v4.0. A new customer never inherits the previous one's token.
+- **Refreshing the token.** When your session renews, call `Gameball.setSessionToken(newToken)`. If a token expires mid-visit, give `init` an `onSessionTokenExpired` callback that returns a new one: the SDK asks once for every request refused together, switches the widget to it in place and retries each refused request once. If the callback returns nothing, one console error says so and requests that need the token fail until `setSessionToken()` is called.
+  ```js
+  Gameball.init({ apiKey, sessionToken, onSessionTokenExpired: async () => (await fetch('/my/gameball-token')).text() });
+  ```
 - **Messages wait for the open widget** and show after it closes. The widget's own popups and notifications don't wait for messages, so the two can overlap.
 
 ## Capacitor and Ionic
