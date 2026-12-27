@@ -79,6 +79,20 @@ export class WidgetHost {
     else this.reloadNeeded = true;
   }
 
+  /**
+   * A new token for the same customer, swapped in place: the widget reads it on every request (its
+   * ajax setup reads the settings object GbSdk.getSettings() returns; referrals and other features read
+   * gb_data.settings), so there is no reload and nothing on screen changes.
+   */
+  setSessionToken(sessionToken: string): void {
+    if (this.adopted) return;
+    this.settings.sessionToken = sessionToken;
+    const w = widgetWindow() as ReturnType<typeof widgetWindow> & { gb_data?: { settings?: Record<string, unknown> } };
+    const live = w.GbSdk?.getSettings();
+    if (live) live.sessionToken = sessionToken;
+    if (w.gb_data?.settings) w.gb_data.settings.sessionToken = sessionToken;
+  }
+
   /** Opens the widget on its first page, or on `page`. Waits for the widget if it is still loading. */
   open(page?: WidgetPage): void {
     this.whenReady(() => {

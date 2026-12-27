@@ -33,8 +33,14 @@ export interface GameballInitConfig {
   adapter?: GameballAdapter;
   /** Console diagnostics, prefixed `[GameballIAM]`. Default true during the beta. */
   debug?: boolean;
-  /** The customer's token, created by your server. Sent with the widget's and the SDK's requests. */
+  /** The customer's token, created by your server. Sent with the widget's and the SDK's requests; with one, every SDK call uses the v4.1 API. */
   sessionToken?: string;
+  /**
+   * Called when Gameball refuses the token (it expired, or it belongs to another customer). Return a new
+   * one (or a promise of it): the SDK and the widget switch to it and the refused request is retried once.
+   * Return nothing to give up; one console error says so. Called once for any number of requests refused together.
+   */
+  onSessionTokenExpired?: () => string | null | undefined | Promise<string | null | undefined>;
   /** The Gameball widget. On by default in browsers and off in Capacitor apps; `false` turns it off, an object passes settings to it. */
   widget?: boolean | WidgetSettings;
 }
@@ -72,7 +78,7 @@ export interface FacadeDeps {
   presenter?: MessagePresenter;
   prefetcher?: ArtworkPrefetcher;
   attachSession?: typeof attachVisibilitySession;
-  createWidget?: (settings: WidgetSettings) => Pick<WidgetHost, 'start' | 'setCustomer' | 'open' | 'close'>;
+  createWidget?: (settings: WidgetSettings) => Pick<WidgetHost, 'start' | 'setCustomer' | 'open' | 'close'> & Partial<Pick<WidgetHost, 'setSessionToken'>>;
 }
 
 const WIDGET_CLOSE_POLL_MS = 300;
@@ -96,6 +102,10 @@ export class GameballSdk {
   private store: KeyValueStore | null = null;
   private presenter: MessagePresenter | null = null;
   private sessionToken: string | undefined;
+  /** One refresh at a time, shared by every request refused together. */
+  private refreshing: Promise<boolean> | null = null;
+  /** A token that was refused and could not be replaced: not asked about again until the token changes. */
+  private refusedToken: string | undefined;
   private widget: ReturnType<NonNullable<FacadeDeps['createWidget']>> | null = null;
   private widgetCloseWatch: ReturnType<typeof setInterval> | null = null;
 
@@ -119,6 +129,7 @@ export class GameballSdk {
       appVersion: () => this.appVersion,
       sdkVersion: SDK_VERSION,
       sessionToken: () => this.sessionToken,
+      onTokenRefused: () => this.refreshToken(),
       fetchImpl: this.deps.fetchImpl,
     });
     iamLog(`init: platform ${this.platform()}, sdk web/${SDK_VERSION}`);
@@ -130,6 +141,37 @@ export class GameballSdk {
   showProfile(page?: WidgetPage): void { this.requireWidget('showProfile')?.open(page); }
   openWidget(): void { this.requireWidget('openWidget')?.open(); }
   closeWidget(): void { this.requireWidget('closeWidget')?.close(); }
+
+  /**
+   * A new token for the customer already identified, for example when your session renews. The next SDK
+   * requests carry it and the widget takes it in place: no reload, no new sync, nothing on screen changes.
+   * A different customer goes through identify().
+   */
+  setSessionToken(sessionToken: string): void {
+    if (typeof sessionToken !== 'string' || !sessionToken) { integrationError('setSessionToken: pass the token as a non-empty string. Nothing changed.'); return; }
+    this.sessionToken = sessionToken;
+    this.refusedToken = undefined;
+    this.widget?.setSessionToken?.(sessionToken);
+  }
+
+  private refreshToken(): Promise<boolean> {
+    const refused = this.sessionToken;
+    if (!refused || refused === this.refusedToken) return Promise.resolve(false);
+    return this.refreshing ??= (async () => {
+      const provide = this.config?.onSessionTokenExpired;
+      let next: string | null | undefined;
+      if (provide) {
+        try { next = await provide(); } catch (error) { iamLog(`onSessionTokenExpired threw (${String(error)})`); }
+      }
+      if (this.sessionToken !== refused) return true; // setSessionToken() ran meanwhile
+      if (typeof next === 'string' && next && next !== refused) { this.setSessionToken(next); return true; }
+      this.refusedToken = refused;
+      integrationError(provide
+        ? 'the session token was refused (expired, or another customer\'s) and onSessionTokenExpired gave no new one. Requests that need it fail until setSessionToken() is called.'
+        : 'the session token was refused (expired, or another customer\'s). Pass a new one with Gameball.setSessionToken(), or give init() an onSessionTokenExpired callback.');
+      return false;
+    })().finally(() => { this.refreshing = null; });
+  }
 
   /** Registers or updates the customer and makes them the target of messaging. */
   async identify(customerId: string, attributes: Record<string, unknown> = {}, options: IdentifyOptions = {}): Promise<void> {

@@ -17,7 +17,7 @@ const json = (status: number, body: unknown = {}) => new Response(JSON.stringify
 const parseBody = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, unknown>;
 
 describe('GameballApiClient', () => {
-  it('with a session token, customers and events use v4.1 and In-App stays on v4.0', async () => {
+  it('with a session token every call uses v4.1, In-App included; without one, v4.0', async () => {
     const urls: string[] = [];
     const tokens: (string | undefined)[] = [];
     const session: { token?: string } = {};
@@ -31,13 +31,38 @@ describe('GameballApiClient', () => {
       }) as typeof fetch,
     });
     const all = async () => { await api.initializeCustomer('c'); await api.sendEvent('c', 'e', {}); await api.sync('c'); await api.fetchVariables('c'); await api.sendMessageEvents('c', []); };
-    const inApp = ['sync', 'variables', 'events'].map((p) => `v4.0/integrations/inapp-messages/${p}`);
+    const paths = (v: string) => ['customers', 'events', 'inapp-messages/sync', 'inapp-messages/variables', 'inapp-messages/events'].map((p) => `${v}/integrations/${p}`);
     await all();
-    expect(urls).toEqual(['v4.0/integrations/customers', 'v4.0/integrations/events', ...inApp]);
+    expect(urls).toEqual(paths('v4.0'));
     urls.length = 0; tokens.length = 0; session.token = 'T';
     await all();
-    expect(urls).toEqual(['v4.1/integrations/customers', 'v4.1/integrations/events', ...inApp]);
+    expect(urls).toEqual(paths('v4.1'));
     expect(tokens).toEqual(['T', 'T', 'T', 'T', 'T']);
+  });
+
+  it('a refused token gets one refresh and one retry with the new token; no refresh, no retry', async () => {
+    const seen: { url: string; token?: string }[] = [];
+    const session: { token?: string } = { token: 'OLD' };
+    let refreshes = 0; let give: string | null = 'NEW';
+    const api = new GameballApiClient({
+      apiKey: () => 'K', baseUrl: () => 'https://x', lang: () => 'en', platformCode: () => 3, appVersion: () => '', sdkVersion: '1',
+      sessionToken: () => session.token,
+      onTokenRefused: async () => { refreshes++; if (!give) return false; session.token = give; return true; },
+      fetchImpl: (async (url: RequestInfo | URL, init?: RequestInit) => {
+        const token = (init?.headers as Record<string, string>)['X-GB-Token'];
+        seen.push({ url: String(url).replace('https://x/api/', ''), token });
+        return new Response('{"variables":{"a":"1"}}', { status: token === 'NEW' ? 200 : 401 });
+      }) as typeof fetch,
+    });
+    expect(await api.fetchVariables('c')).toEqual({ a: '1' });
+    expect(seen).toEqual([{ url: 'v4.1/integrations/inapp-messages/variables', token: 'OLD' }, { url: 'v4.1/integrations/inapp-messages/variables', token: 'NEW' }]);
+    expect(refreshes).toBe(1);
+    seen.length = 0; session.token = 'OLD'; give = null;
+    expect(await api.fetchVariables('c')).toEqual({});
+    expect(seen).toHaveLength(1); // refused, no new token: no second request
+    seen.length = 0; session.token = undefined; refreshes = 0;
+    await api.fetchVariables('c');
+    expect(refreshes).toBe(0); // a 401 without a token is not about the token
   });
 
   it('sync posts the platform body with the headers and returns the raw text', async () => {
