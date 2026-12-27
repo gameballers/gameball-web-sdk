@@ -22,7 +22,7 @@ describe('DomPresenter', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     document.body.innerHTML = '<button id="before">before</button>';
-    presenter = new DomPresenter({ raf: (fn) => fn(), dir: () => 'ltr' });
+    presenter = new DomPresenter({ raf: (fn) => fn(), dir: () => 'ltr', reducedMotion: () => true });
   });
   afterEach(() => { presenter.dismiss(); vi.useRealTimers(); });
 

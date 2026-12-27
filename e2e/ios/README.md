@@ -42,10 +42,6 @@ Output: the plan-page shape (`{ "<CASE-ID>": { "s": "pass|fail|blocked", "n": "n
 ## Environment notes
 
 - The account cooldown is 10 s, so the runner waits 11 s between cases and after each dismissal.
-- The shared alpha account carries other testers' once-ever session-start modals (2225/2226); the
-  boot sequence settles them before the first case.
-- Quiet hours 09:30–10:30 local are enabled on the alpha account: displays are blocked in that
-  window, so do not run then.
 - Answering the iOS push prompt needs a human tap. R-30 proves the native prompt was raised and
   relaunches the app to clear it.
 - Rotation shortcuts are relative, and the Home shortcut is sometimes swallowed, so the driver
