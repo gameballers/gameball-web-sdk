@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      npm_tag: ${{ steps.plan.outputs.npm_tag }}
+      live_link: ${{ steps.plan.outputs.live_link }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Check the tag and decide where it goes
+        id: plan
+        run: node scripts/release-plan.mjs "$GITHUB_REF_NAME"
+
+      # Older majors are patched from release/v1, release/v2 and so on.
+      - name: Check the commit is on main or a release branch
+        run: |
+          branches="$(git branch -r --contains "$GITHUB_SHA")"
+          if ! grep -Eq '^ *origin/(main|release/v[0-9]+)$' <<<"$branches"; then
+            echo "::error::$GITHUB_REF_NAME is not on main or a release/v* branch."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm pack
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: '*.tgz'
+          if-no-files-found: error
+
+      - name: Show the plan
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          NPM_TAG: ${{ steps.plan.outputs.npm_tag }}
+          LIVE_LINK: ${{ steps.plan.outputs.live_link }}
+        run: |
+          {
+            echo "### Release $VERSION"
+            echo "- npm tag: \`$NPM_TAG\`"
+            echo "- live link: \`${LIVE_LINK:-not changed}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      CDN_BUCKET: ${{ vars.CDN_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+    steps:
+      - name: Check the settings exist before publishing anything
+        env:
+          CLOUDFLARE_PURGE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+        run: |
+          missing=0
+          for name in AWS_DEPLOY_ROLE_ARN CDN_BUCKET CLOUDFRONT_DISTRIBUTION_ID CLOUDFLARE_ZONE_ID CLOUDFLARE_PURGE_TOKEN; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set in the production environment."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: release
+      - name: Unpack the CDN files from the npm package
+        run: tar -xzf release/*.tgz -C release
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Upload the permanent CDN files
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: scripts/release-cdn.sh upload release/package/dist "$VERSION"
+
+      - name: Publish to npm
+        env:
+          NPM_TAG: ${{ needs.build.outputs.npm_tag }}
+        run: scripts/release-npm.sh ./release/*.tgz "$NPM_TAG"
+
+      - name: Move the live link
+        if: needs.build.outputs.live_link != ''
+        env:
+          LIVE_LINK: ${{ needs.build.outputs.live_link }}
+          CLOUDFLARE_PURGE_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+        run: scripts/release-cdn.sh go-live release/package/dist "$LIVE_LINK"
