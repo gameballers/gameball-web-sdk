@@ -1,6 +1,6 @@
 {
   "name": "@gameball/web-sdk",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "description": "Gameball in-app messaging for websites, React, Angular and Ionic apps",
   "license": "MIT",
   "repository": {
