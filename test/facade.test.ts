@@ -299,7 +299,7 @@ describe('GameballSdk', () => {
     expect(error).toHaveBeenCalledWith('[Gameball] identify: displayName is 500 characters; the limit is 100. Nothing was sent.');
     expect(calls.length).toBe(before);
     await g.sendEvent('e');
-    expect(calls.at(-1)!.body.customerId).toBe('c1'); // still the previous customer
+    expect(calls[calls.length - 1]!.body.customerId).toBe('c1'); // still the previous customer
     error.mockRestore();
   });
 
@@ -377,7 +377,7 @@ describe('GameballSdk session token refresh', () => {
     g.setSessionToken('B');
     expect(widgetTokens).toEqual(['B']);
     await g.sendEvent('e');
-    expect(calls.at(-1)).toEqual({ path: 'v4.1/integrations/events', token: 'B' });
+    expect(calls[calls.length - 1]).toEqual({ path: 'v4.1/integrations/events', token: 'B' });
     expect(calls.filter((c) => c.path.endsWith('/sync')).length).toBe(syncs);
   });
 
@@ -452,12 +452,12 @@ describe('GameballSdk and the widget', () => {
     const first = g.identify('c1', { preferredLanguage: 'ar' });
     expect(widget.customers).toEqual([{ customerId: 'c1', attributes: { preferredLanguage: 'ar' }, lang: 'ar', sessionToken: 'T0' }]);
     await first;
-    expect(headers.at(-1)!['X-GB-Token']).toBe('T0');
+    expect(headers[headers.length - 1]!['X-GB-Token']).toBe('T0');
     await g.identify('c2');
-    expect(widget.customers.at(-1)).toMatchObject({ customerId: 'c2', lang: 'en', sessionToken: undefined });
-    expect(headers.at(-1)).not.toHaveProperty('X-GB-Token');
+    expect(widget.customers[widget.customers.length - 1]).toMatchObject({ customerId: 'c2', lang: 'en', sessionToken: undefined });
+    expect(headers[headers.length - 1]).not.toHaveProperty('X-GB-Token');
     await g.identify('c2', {}, { sessionToken: 'T2' });
-    expect(headers.at(-1)!['X-GB-Token']).toBe('T2');
+    expect(headers[headers.length - 1]!['X-GB-Token']).toBe('T2');
   });
 
   it('a store that names the customer in the widget settings starts messages without registering them again', async () => {

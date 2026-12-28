@@ -4,7 +4,7 @@ The Gameball widget and in-app messaging for websites and hybrid apps. One packa
 
 ```html
 <!-- script tag -->
-<script src="https://cdn.gameball.co/web-sdk/v1/gameball.min.js"></script>
+<script src="https://assets.gameball.co/web-sdk/v1/gameball.min.js"></script>
 <script>
   Gameball.init({ apiKey: 'YOUR_API_KEY', lang: 'en' });
   Gameball.identify('customer-123', { preferredLanguage: 'en' })
@@ -119,19 +119,7 @@ visitors never see them, and on automatically when the page is served from `loca
 `127.0.0.1` or a `.local` host. Pass `debug: true` to `init` to turn them on anywhere, or
 `debug: false` to silence them everywhere.
 
-## Development
+## Contributing
 
-```bash
-npm install
-npm run check          # typecheck, lint, tests, build, size budget
-npm run serve          # http://127.0.0.1:4310/examples/vanilla-site/?platform=web
-npm run build:env -- alpha   # hosted script for alpha → dist/alpha/gameball.min.js
-```
-
-**Environments.** The npm package and `dist/gameball.min.js` talk to production. `npm run build:env -- <name>`
-builds the hosted script for another environment (alpha, staging, pirates, sigma, listed in `environments.json`), with
-its API and widget addresses built in, so pages on that environment pass neither `apiBaseUrl` nor `scriptUrl`. Each
-environment hosts its own copy. `npm run build` empties `dist/`, so run it first. `apiBaseUrl` and `scriptUrl` stay as
-overrides for testing from npm.
-
-Copy `examples/config.example.js` to `examples/config.local.js` (gitignored) and fill in the alpha API key.
+See [CONTRIBUTING.md](https://github.com/gameballers/gameball-web-sdk/blob/main/CONTRIBUTING.md) to build and test the SDK,
+and [SECURITY.md](https://github.com/gameballers/gameball-web-sdk/blob/main/SECURITY.md) to report a security problem.

@@ -75,14 +75,14 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@types/node": "^20.19.43",
-    "@typescript-eslint/eslint-plugin": "^8.8.0",
-    "@typescript-eslint/parser": "^8.8.0",
+    "@types/node": "^24.19.5",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
     "eslint": "^8.57.0",
-    "jsdom": "^25.0.0",
-    "tsup": "^8.3.0",
+    "jsdom": "^31.3.0",
+    "tsup": "^8.5.1",
     "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=18"
@@ -102,5 +102,8 @@
     "capacitor",
     "ionic",
     "sdk"
-  ]
+  ],
+  "overrides": {
+    "esbuild": "^0.28.2"
+  }
 }
