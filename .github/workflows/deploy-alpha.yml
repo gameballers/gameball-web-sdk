@@ -1,0 +1,81 @@
+name: Deploy alpha
+
+on:
+  push:
+    branches: [alpha]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-alpha
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:env -- alpha
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alpha
+          path: dist/alpha
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: alpha
+      url: https://assets.gameball.co/alpha/web-sdk/v1/gameball.min.js
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CDN_BUCKET: ${{ vars.CDN_BUCKET }}
+      FOLDER: alpha/web-sdk/v1
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alpha
+          path: dist
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+
+      # no-cache: every page load asks for the newest file, so there is no CDN cache to clear.
+      - name: Upload
+        run: |
+          put() {
+            aws s3api put-object --bucket "$CDN_BUCKET" --key "$FOLDER/$1" --body "dist/$1" \
+              --content-type "$2" --cache-control no-cache >/dev/null
+          }
+          put gameball.min.js.map application/json
+          put gameball.min.js "text/javascript; charset=utf-8"
+
+      # Cloudflare can remember a 404 for 3 minutes, so the first deploy may need the wait.
+      - name: Check alpha serves the new file
+        run: |
+          url="https://assets.gameball.co/$FOLDER/gameball.min.js"
+          for _ in {1..20}; do
+            if curl -fsS "$url" -o live.js && cmp -s live.js dist/gameball.min.js; then
+              echo "Live: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep "${RETRY_SECONDS:-10}"
+          done
+          echo "::error::$url still serves other content."
+          exit 1

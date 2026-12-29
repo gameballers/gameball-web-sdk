@@ -23,4 +23,12 @@ overrides for testing from npm.
 
 ## Pull requests
 
-Open a pull request to `main`. It needs passing checks and one approval.
+Pull requests need passing checks and one approval.
+
+1. Create your branch from `main`.
+2. To test on alpha, open a pull request to `alpha`. Merging it updates
+   `https://assets.gameball.co/alpha/web-sdk/v1/gameball.min.js`.
+3. When it works, open a pull request from the same branch to `main`. Merging it releases nothing: a release starts
+   from a `v*` tag.
+
+Never merge `alpha` into `main`: it can hold unfinished work. After a release, merge `main` into `alpha`.
